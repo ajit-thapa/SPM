@@ -1,0 +1,28 @@
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import dotenv from 'dotenv';
+import { aiRouter } from './routes/ai.js';
+import { tasksRouter } from './routes/tasks.js';
+import { projectsRouter } from './routes/projects.js';
+import { suggestionsRouter } from './routes/suggestions.js';
+import { syncRouter } from './routes/sync.js';
+import { requestLogger } from './middleware/logging.js';
+import { rateLimit } from './middleware/rateLimit.js';
+import { attachSessionUser, requireSessionUser } from './middleware/auth.js';
+
+dotenv.config();
+const app = express();
+app.use(helmet());
+app.use(cors());
+app.use(express.json());
+app.use(attachSessionUser);
+app.use(requestLogger);
+app.use(rateLimit({ windowMs: 10000, max: 200 }));
+app.get('/health', (_req, res) => res.json({ ok: true }));
+app.use('/api/ai', requireSessionUser, aiRouter);
+app.use('/api/tasks', requireSessionUser, tasksRouter);
+app.use('/api/projects', requireSessionUser, projectsRouter);
+app.use('/api/suggestions', requireSessionUser, suggestionsRouter);
+app.use('/api/sync', attachSessionUser, syncRouter);
+app.listen(process.env.PORT || 4000, () => console.log('FlowPilot backend running with real session auth'));

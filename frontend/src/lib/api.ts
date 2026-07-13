@@ -1,0 +1,11 @@
+import { supabase } from './supabase';
+import type { Project, Task } from '../types';
+export async function fetchProjects() { const { data, error } = await supabase.from('projects').select('*').order('created_at', { ascending: false }); if (error) throw error; return (data ?? []) as Project[]; }
+export async function fetchTasks() { const { data, error } = await supabase.from('tasks').select('*').order('created_at', { ascending: false }); if (error) throw error; return (data ?? []) as Task[]; }
+export async function createProject(input: Omit<Project, 'id' | 'created_at' | 'user_id'>) { const userRes = await supabase.auth.getUser(); const userId = userRes.data.user?.id; if (!userId) throw new Error('Not authenticated'); const { data, error } = await supabase.from('projects').insert({ ...input, user_id: userId }).select().single(); if (error) throw error; return data as Project; }
+export async function updateProject(projectId: string, input: Partial<Project>) { const { data, error } = await supabase.from('projects').update(input).eq('id', projectId).select().single(); if (error) throw error; return data as Project; }
+export async function deleteProject(projectId: string) { const { error } = await supabase.from('projects').delete().eq('id', projectId); if (error) throw error; }
+export async function createTask(input: Omit<Task, 'id' | 'created_at'>) { const { data, error } = await supabase.from('tasks').insert(input).select().single(); if (error) throw error; return data as Task; }
+export async function updateTask(taskId: string, input: Partial<Task>) { const { data, error } = await supabase.from('tasks').update(input).eq('id', taskId).select().single(); if (error) throw error; return data as Task; }
+export async function updateTaskStatus(taskId: string, status: Task['status']) { const payload = status === 'done' ? { status, completed_at: new Date().toISOString() } : { status, completed_at: null }; const { data, error } = await supabase.from('tasks').update(payload).eq('id', taskId).select().single(); if (error) throw error; return data as Task; }
+export async function deleteTask(taskId: string) { const { error } = await supabase.from('tasks').delete().eq('id', taskId); if (error) throw error; }

@@ -1,0 +1,12 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { routeModel } from '../services/llmRouter.js';
+import { planWithGemini } from '../services/gemini.js';
+import { queryOllama } from '../services/ollama.js';
+import { syncClaudeTask } from '../services/claudeMcpBridge.js';
+import { createSuggestionRecord, createTasksFromPlan } from '../lib/supabaseAdmin.js';
+import { writeAudit } from '../middleware/audit.js';
+const schema = z.object({ message: z.string().min(1), intent: z.string().optional(), project_id: z.string().optional(), title: z.string().optional(), code_context: z.string().optional() });
+export const aiRouter = Router();
+aiRouter.post('/route', async (req, res) => { try { const parsed = schema.safeParse(req.body); if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid request' }); const userId = req.user?.id || null; const provider = routeModel(parsed.data); const result = provider === 'gemini' ? await planWithGemini(parsed.data) : provider === 'claude_mcp' ? await syncClaudeTask({ ...parsed.data, user_id: userId }) : await queryOllama(parsed.data); await writeAudit(userId, `ai.route.${provider}`, { intent: parsed.data.intent ?? null }, parsed.data.project_id ?? null, null); res.json(result); } catch (error) { res.status(error.statusCode ?? 500).json({ error: error.message ?? 'Unexpected error' }); } });
+aiRouter.post('/approve-plan', async (req, res) => { try { const userId = req.user?.id || null; const payload = req.body; if (!payload.project_id) return res.status(400).json({ error: 'project_id is required for plan approval.' }); const createdTasks = await createTasksFromPlan(payload.project_id, payload.tasks ?? []); const suggestion = await createSuggestionRecord({ project_id: payload.project_id, source: payload.source ?? 'gemini', suggestion_type: 'plan_approval', payload, status: 'approved' }); await writeAudit(userId, 'ai.plan_approved', { created_count: createdTasks.length, source: payload.source ?? 'gemini' }, payload.project_id, null); res.json({ ok: true, createdTasks, suggestion }); } catch (error) { res.status(error.statusCode ?? 500).json({ error: error.message ?? 'Unexpected error' }); } });
